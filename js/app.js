@@ -1,4 +1,6 @@
 import { SITE_CONFIG } from './config.js';
+    const PAPERCLIP_SVG = `<svg class="paperclip-ornament" viewBox="0 0 28 60" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M10 14V44C10 49.5 14 53 18.5 53C23 53 26 49.5 26 44V12C26 5.5 21 2 15.5 2C10 2 5 5.5 5 12V40" stroke="#7d848b" stroke-width="2.4" stroke-linecap="round"/><path d="M10 14V44C10 49.5 14 53 18.5 53C23 53 26 49.5 26 44V12C26 5.5 21 2 15.5 2C10 2 5 5.5 5 12V40" stroke="#cfd5db" stroke-width="0.9" stroke-linecap="round"/></svg>`;
+
 
     const state = {
       data: { site: { title: "博物館檢索系統", subtitle: "THE MUSEUM ARCHIVE", welcomeText: "載入中..." }, sections: [], entries: [] }, githubToken: localStorage.getItem("museum_pat") || "",
@@ -95,59 +97,7 @@ import { SITE_CONFIG } from './config.js';
       const a = indices[pos], b = indices[swapPos];
       [state.data.entries[a], state.data.entries[b]] = [state.data.entries[b], state.data.entries[a]];
       state.unsaved = true;
-  
-    $('btn-export-json').onclick = () => {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'archive.json';
-      a.click();
-      showToast('已下載最新 archive.json');
-    };
-
-    $('btn-save-github').onclick = async () => {
-      if (!state.githubToken) { showToast('未設定 GitHub Token，請改用「下載備份」或重新登入填入 PAT'); return; }
-      if (SITE_CONFIG.githubOwner === 'YOUR_GITHUB_USERNAME') { showToast('請先在 js/config.js 填入你的 GitHub 帳號與 Repo 名稱'); return; }
-      const url = `https://api.github.com/repos/${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}/contents/${SITE_CONFIG.dataPath}`;
-      const headers = { Authorization: `Bearer ${state.githubToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      try {
-        showToast('正在同步至 GitHub...');
-        const getRes = await fetch(`${url}?ref=${SITE_CONFIG.githubBranch}`, { headers });
-        const cur = getRes.ok ? await getRes.json() : null;
-        const jsonStr = JSON.stringify(state.data, null, 2);
-        const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `archive: update data (${new Date().toISOString().slice(0,16)})`,
-            content: b64,
-            branch: SITE_CONFIG.githubBranch,
-            ...(cur?.sha ? { sha: cur.sha } : {})
-          })
-        });
-        if (!putRes.ok) { const err = await putRes.json().catch(()=>({})); throw new Error(err.message || putRes.status); }
-        state.unsaved = false;
-        showToast('已成功同步至 GitHub！約 1 分鐘後全站生效');
-        renderAll();
-      } catch (e) {
-        showToast('同步失敗：' + e.message);
-      }
-    };
-
-    async function boot() {
-      try {
-        const res = await fetch(`./${SITE_CONFIG.dataPath}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        state.data = await res.json();
-        if (state.githubToken) state.isAdmin = true;
-        renderAll();
-      } catch (e) {
-        $('main-content').innerHTML = `<article class="dossier-sheet"><div class="sheet-inner-frame"><div class="sheet-inner-border"><h2>資料載入失敗</h2><p>無法讀取 <code>${SITE_CONFIG.dataPath}</code>（${esc(e.message)}）。若在本機直接雙擊開啟，請改用本地伺服器或部署至 GitHub Pages。</p></div></div></article>`;
-      }
-    }
-    boot();
-
+      renderAll();
     }
 
     function persistSectionSort(sectionId, mode) {
@@ -162,59 +112,7 @@ import { SITE_CONFIG } from './config.js';
       state.sortMode = 'default';
       state.unsaved = true;
       showToast(mode === 'code' ? '已將本分類依編號永久排序' : '已將本分類依名稱永久排序');
-  
-    $('btn-export-json').onclick = () => {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'archive.json';
-      a.click();
-      showToast('已下載最新 archive.json');
-    };
-
-    $('btn-save-github').onclick = async () => {
-      if (!state.githubToken) { showToast('未設定 GitHub Token，請改用「下載備份」或重新登入填入 PAT'); return; }
-      if (SITE_CONFIG.githubOwner === 'YOUR_GITHUB_USERNAME') { showToast('請先在 js/config.js 填入你的 GitHub 帳號與 Repo 名稱'); return; }
-      const url = `https://api.github.com/repos/${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}/contents/${SITE_CONFIG.dataPath}`;
-      const headers = { Authorization: `Bearer ${state.githubToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      try {
-        showToast('正在同步至 GitHub...');
-        const getRes = await fetch(`${url}?ref=${SITE_CONFIG.githubBranch}`, { headers });
-        const cur = getRes.ok ? await getRes.json() : null;
-        const jsonStr = JSON.stringify(state.data, null, 2);
-        const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `archive: update data (${new Date().toISOString().slice(0,16)})`,
-            content: b64,
-            branch: SITE_CONFIG.githubBranch,
-            ...(cur?.sha ? { sha: cur.sha } : {})
-          })
-        });
-        if (!putRes.ok) { const err = await putRes.json().catch(()=>({})); throw new Error(err.message || putRes.status); }
-        state.unsaved = false;
-        showToast('已成功同步至 GitHub！約 1 分鐘後全站生效');
-        renderAll();
-      } catch (e) {
-        showToast('同步失敗：' + e.message);
-      }
-    };
-
-    async function boot() {
-      try {
-        const res = await fetch(`./${SITE_CONFIG.dataPath}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        state.data = await res.json();
-        if (state.githubToken) state.isAdmin = true;
-        renderAll();
-      } catch (e) {
-        $('main-content').innerHTML = `<article class="dossier-sheet"><div class="sheet-inner-frame"><div class="sheet-inner-border"><h2>資料載入失敗</h2><p>無法讀取 <code>${SITE_CONFIG.dataPath}</code>（${esc(e.message)}）。若在本機直接雙擊開啟，請改用本地伺服器或部署至 GitHub Pages。</p></div></div></article>`;
-      }
-    }
-    boot();
-
+      renderAll();
     }
 
     function formatInline(raw = '') {
@@ -282,59 +180,7 @@ import { SITE_CONFIG } from './config.js';
           const firstSec = state.data.sections.find(s => s.tier === tier);
           if (firstSec) state.activeSection = firstSec.id;
           state.view = 'standby'; state.standbyTier = tier; state.standbySection = state.activeSection; state.editing = false;
-      
-    $('btn-export-json').onclick = () => {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'archive.json';
-      a.click();
-      showToast('已下載最新 archive.json');
-    };
-
-    $('btn-save-github').onclick = async () => {
-      if (!state.githubToken) { showToast('未設定 GitHub Token，請改用「下載備份」或重新登入填入 PAT'); return; }
-      if (SITE_CONFIG.githubOwner === 'YOUR_GITHUB_USERNAME') { showToast('請先在 js/config.js 填入你的 GitHub 帳號與 Repo 名稱'); return; }
-      const url = `https://api.github.com/repos/${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}/contents/${SITE_CONFIG.dataPath}`;
-      const headers = { Authorization: `Bearer ${state.githubToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      try {
-        showToast('正在同步至 GitHub...');
-        const getRes = await fetch(`${url}?ref=${SITE_CONFIG.githubBranch}`, { headers });
-        const cur = getRes.ok ? await getRes.json() : null;
-        const jsonStr = JSON.stringify(state.data, null, 2);
-        const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `archive: update data (${new Date().toISOString().slice(0,16)})`,
-            content: b64,
-            branch: SITE_CONFIG.githubBranch,
-            ...(cur?.sha ? { sha: cur.sha } : {})
-          })
-        });
-        if (!putRes.ok) { const err = await putRes.json().catch(()=>({})); throw new Error(err.message || putRes.status); }
-        state.unsaved = false;
-        showToast('已成功同步至 GitHub！約 1 分鐘後全站生效');
-        renderAll();
-      } catch (e) {
-        showToast('同步失敗：' + e.message);
-      }
-    };
-
-    async function boot() {
-      try {
-        const res = await fetch(`./${SITE_CONFIG.dataPath}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        state.data = await res.json();
-        if (state.githubToken) state.isAdmin = true;
-        renderAll();
-      } catch (e) {
-        $('main-content').innerHTML = `<article class="dossier-sheet"><div class="sheet-inner-frame"><div class="sheet-inner-border"><h2>資料載入失敗</h2><p>無法讀取 <code>${SITE_CONFIG.dataPath}</code>（${esc(e.message)}）。若在本機直接雙擊開啟，請改用本地伺服器或部署至 GitHub Pages。</p></div></div></article>`;
-      }
-    }
-    boot();
-
+          renderAll();
         };
       });
 
@@ -346,59 +192,7 @@ import { SITE_CONFIG } from './config.js';
           state.activeSection = sec.id;
           if (sec.tier !== 'public') {
             state.view = 'standby'; state.standbyTier = sec.tier; state.standbySection = sec.id; state.editing = false;
-        
-    $('btn-export-json').onclick = () => {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'archive.json';
-      a.click();
-      showToast('已下載最新 archive.json');
-    };
-
-    $('btn-save-github').onclick = async () => {
-      if (!state.githubToken) { showToast('未設定 GitHub Token，請改用「下載備份」或重新登入填入 PAT'); return; }
-      if (SITE_CONFIG.githubOwner === 'YOUR_GITHUB_USERNAME') { showToast('請先在 js/config.js 填入你的 GitHub 帳號與 Repo 名稱'); return; }
-      const url = `https://api.github.com/repos/${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}/contents/${SITE_CONFIG.dataPath}`;
-      const headers = { Authorization: `Bearer ${state.githubToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      try {
-        showToast('正在同步至 GitHub...');
-        const getRes = await fetch(`${url}?ref=${SITE_CONFIG.githubBranch}`, { headers });
-        const cur = getRes.ok ? await getRes.json() : null;
-        const jsonStr = JSON.stringify(state.data, null, 2);
-        const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `archive: update data (${new Date().toISOString().slice(0,16)})`,
-            content: b64,
-            branch: SITE_CONFIG.githubBranch,
-            ...(cur?.sha ? { sha: cur.sha } : {})
-          })
-        });
-        if (!putRes.ok) { const err = await putRes.json().catch(()=>({})); throw new Error(err.message || putRes.status); }
-        state.unsaved = false;
-        showToast('已成功同步至 GitHub！約 1 分鐘後全站生效');
-        renderAll();
-      } catch (e) {
-        showToast('同步失敗：' + e.message);
-      }
-    };
-
-    async function boot() {
-      try {
-        const res = await fetch(`./${SITE_CONFIG.dataPath}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        state.data = await res.json();
-        if (state.githubToken) state.isAdmin = true;
-        renderAll();
-      } catch (e) {
-        $('main-content').innerHTML = `<article class="dossier-sheet"><div class="sheet-inner-frame"><div class="sheet-inner-border"><h2>資料載入失敗</h2><p>無法讀取 <code>${SITE_CONFIG.dataPath}</code>（${esc(e.message)}）。若在本機直接雙擊開啟，請改用本地伺服器或部署至 GitHub Pages。</p></div></div></article>`;
-      }
-    }
-    boot();
-
+            renderAll();
           } else {
             renderSidebar();
           }
@@ -450,59 +244,7 @@ import { SITE_CONFIG } from './config.js';
       if (tier !== 'public' && !state.unlockedTiers.has(tier)) await playLinuxClearance(tier);
       state.activeSection = entry.section; state.view = 'entry'; state.currentEntryId = entry.id;
       state.activeEditBlockIdx = null;
-  
-    $('btn-export-json').onclick = () => {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'archive.json';
-      a.click();
-      showToast('已下載最新 archive.json');
-    };
-
-    $('btn-save-github').onclick = async () => {
-      if (!state.githubToken) { showToast('未設定 GitHub Token，請改用「下載備份」或重新登入填入 PAT'); return; }
-      if (SITE_CONFIG.githubOwner === 'YOUR_GITHUB_USERNAME') { showToast('請先在 js/config.js 填入你的 GitHub 帳號與 Repo 名稱'); return; }
-      const url = `https://api.github.com/repos/${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}/contents/${SITE_CONFIG.dataPath}`;
-      const headers = { Authorization: `Bearer ${state.githubToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      try {
-        showToast('正在同步至 GitHub...');
-        const getRes = await fetch(`${url}?ref=${SITE_CONFIG.githubBranch}`, { headers });
-        const cur = getRes.ok ? await getRes.json() : null;
-        const jsonStr = JSON.stringify(state.data, null, 2);
-        const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `archive: update data (${new Date().toISOString().slice(0,16)})`,
-            content: b64,
-            branch: SITE_CONFIG.githubBranch,
-            ...(cur?.sha ? { sha: cur.sha } : {})
-          })
-        });
-        if (!putRes.ok) { const err = await putRes.json().catch(()=>({})); throw new Error(err.message || putRes.status); }
-        state.unsaved = false;
-        showToast('已成功同步至 GitHub！約 1 分鐘後全站生效');
-        renderAll();
-      } catch (e) {
-        showToast('同步失敗：' + e.message);
-      }
-    };
-
-    async function boot() {
-      try {
-        const res = await fetch(`./${SITE_CONFIG.dataPath}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        state.data = await res.json();
-        if (state.githubToken) state.isAdmin = true;
-        renderAll();
-      } catch (e) {
-        $('main-content').innerHTML = `<article class="dossier-sheet"><div class="sheet-inner-frame"><div class="sheet-inner-border"><h2>資料載入失敗</h2><p>無法讀取 <code>${SITE_CONFIG.dataPath}</code>（${esc(e.message)}）。若在本機直接雙擊開啟，請改用本地伺服器或部署至 GitHub Pages。</p></div></div></article>`;
-      }
-    }
-    boot();
-
+      renderAll();
     }
 
     function renderRightNormal(metaRows = []) {
@@ -966,59 +708,7 @@ import { SITE_CONFIG } from './config.js';
         state.activeSection = sec.id;
         if (sec.tier !== 'public') {
           state.view = 'standby'; state.standbyTier = sec.tier; state.standbySection = sec.id;
-      
-    $('btn-export-json').onclick = () => {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'archive.json';
-      a.click();
-      showToast('已下載最新 archive.json');
-    };
-
-    $('btn-save-github').onclick = async () => {
-      if (!state.githubToken) { showToast('未設定 GitHub Token，請改用「下載備份」或重新登入填入 PAT'); return; }
-      if (SITE_CONFIG.githubOwner === 'YOUR_GITHUB_USERNAME') { showToast('請先在 js/config.js 填入你的 GitHub 帳號與 Repo 名稱'); return; }
-      const url = `https://api.github.com/repos/${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}/contents/${SITE_CONFIG.dataPath}`;
-      const headers = { Authorization: `Bearer ${state.githubToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      try {
-        showToast('正在同步至 GitHub...');
-        const getRes = await fetch(`${url}?ref=${SITE_CONFIG.githubBranch}`, { headers });
-        const cur = getRes.ok ? await getRes.json() : null;
-        const jsonStr = JSON.stringify(state.data, null, 2);
-        const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `archive: update data (${new Date().toISOString().slice(0,16)})`,
-            content: b64,
-            branch: SITE_CONFIG.githubBranch,
-            ...(cur?.sha ? { sha: cur.sha } : {})
-          })
-        });
-        if (!putRes.ok) { const err = await putRes.json().catch(()=>({})); throw new Error(err.message || putRes.status); }
-        state.unsaved = false;
-        showToast('已成功同步至 GitHub！約 1 分鐘後全站生效');
-        renderAll();
-      } catch (e) {
-        showToast('同步失敗：' + e.message);
-      }
-    };
-
-    async function boot() {
-      try {
-        const res = await fetch(`./${SITE_CONFIG.dataPath}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        state.data = await res.json();
-        if (state.githubToken) state.isAdmin = true;
-        renderAll();
-      } catch (e) {
-        $('main-content').innerHTML = `<article class="dossier-sheet"><div class="sheet-inner-frame"><div class="sheet-inner-border"><h2>資料載入失敗</h2><p>無法讀取 <code>${SITE_CONFIG.dataPath}</code>（${esc(e.message)}）。若在本機直接雙擊開啟，請改用本地伺服器或部署至 GitHub Pages。</p></div></div></article>`;
-      }
-    }
-    boot();
-
+          renderAll();
         } else {
           const first = getEntries({ section: sec.id })[0];
           if (first) await openEntry(first.id); else renderAll();
@@ -1036,84 +726,29 @@ import { SITE_CONFIG } from './config.js';
     $('global-search').onkeydown = e => { if (e.key === 'Enter' && e.target.value.trim()) { const res = getEntries({ query: e.target.value.trim() }); if (res[0]) openEntry(res[0].id); else showToast('查無符合條目'); } };
     $('admin-auth-btn').onclick = () => {
       if (state.isAdmin) { showToast('目前已處於 A 權限'); return; }
-      $('modal-root').innerHTML = `
-        <div class="modal-backdrop" id="auth-backdrop">
-          <div class="modal-dialog">
-            <h3 style="margin:0 0 8px;font-family:var(--font-serif);">A 權限驗證</h3>
-            <p style="font-size:0.78rem;color:var(--chrome-muted);margin:0 0 12px;line-height:1.6;">
-              請輸入具備本儲存庫 Contents 讀寫權限的 GitHub Fine-grained PAT（僅存於你的本機瀏覽器，訪客無法取得）。若僅需離線試編，可點「僅本機試編」。
-            </p>
-            <input id="pat-input" type="password" placeholder="github_pat_..." value="${esc(state.githubToken)}" style="width:100%;padding:7px 9px;margin-bottom:12px;font-family:var(--font-mono);font-size:0.76rem;">
-            <div style="display:flex;justify-content:flex-end;gap:8px;">
-              <button id="pat-cancel" class="btn-outline">取消</button>
-              <button id="pat-local" class="btn-outline">僅本機試編</button>
-              <button id="pat-confirm" class="btn-primary">驗證並啟用</button>
-            </div>
-          </div>
+      $('modal-dialog').innerHTML = `
+        <h3 style="margin:0 0 8px;font-family:var(--font-serif);">A 權限驗證</h3>
+        <p style="font-size:0.78rem;color:var(--chrome-muted);margin:0 0 12px;line-height:1.6;">
+          請輸入具備本儲存庫 Contents 讀寫權限的 GitHub Fine-grained PAT（僅存於你的本機瀏覽器，訪客無法取得）。若僅需離線試編，可點「僅本機試編」。
+        </p>
+        <input id="pat-input" type="password" placeholder="github_pat_..." value="${esc(state.githubToken)}" style="width:100%;padding:7px 9px;margin-bottom:12px;font-family:var(--font-mono);font-size:0.76rem;">
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="pat-cancel" class="btn-outline">取消</button>
+          <button id="pat-local" class="btn-outline">僅本機試編</button>
+          <button id="pat-confirm" class="btn-primary">驗證並啟用</button>
         </div>`;
-      $('pat-cancel').onclick = () => $('modal-root').innerHTML = '';
-      $('pat-local').onclick = () => { state.isAdmin = true; $('modal-root').innerHTML = ''; showToast('已啟用本機編輯模式（可下載備份 JSON）'); renderAll(); };
+      $('modal-backdrop').classList.remove('hidden');
+      $('pat-cancel').onclick = () => $('modal-backdrop').classList.add('hidden');
+      $('pat-local').onclick = () => { state.isAdmin = true; $('modal-backdrop').classList.add('hidden'); showToast('已啟用本機編輯模式（可下載備份 JSON）'); renderAll(); };
       $('pat-confirm').onclick = () => {
         const tok = $('pat-input').value.trim();
         if (!tok) { showToast('請輸入 GitHub Token'); return; }
         state.githubToken = tok;
         localStorage.setItem('museum_pat', tok);
         state.isAdmin = true;
-        $('modal-root').innerHTML = '';
+        $('modal-backdrop').classList.add('hidden');
         showToast('已啟用 A 權限（可直接同步至 GitHub）');
-    
-    $('btn-export-json').onclick = () => {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'archive.json';
-      a.click();
-      showToast('已下載最新 archive.json');
-    };
-
-    $('btn-save-github').onclick = async () => {
-      if (!state.githubToken) { showToast('未設定 GitHub Token，請改用「下載備份」或重新登入填入 PAT'); return; }
-      if (SITE_CONFIG.githubOwner === 'YOUR_GITHUB_USERNAME') { showToast('請先在 js/config.js 填入你的 GitHub 帳號與 Repo 名稱'); return; }
-      const url = `https://api.github.com/repos/${SITE_CONFIG.githubOwner}/${SITE_CONFIG.githubRepo}/contents/${SITE_CONFIG.dataPath}`;
-      const headers = { Authorization: `Bearer ${state.githubToken}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
-      try {
-        showToast('正在同步至 GitHub...');
-        const getRes = await fetch(`${url}?ref=${SITE_CONFIG.githubBranch}`, { headers });
-        const cur = getRes.ok ? await getRes.json() : null;
-        const jsonStr = JSON.stringify(state.data, null, 2);
-        const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers,
-          body: JSON.stringify({
-            message: `archive: update data (${new Date().toISOString().slice(0,16)})`,
-            content: b64,
-            branch: SITE_CONFIG.githubBranch,
-            ...(cur?.sha ? { sha: cur.sha } : {})
-          })
-        });
-        if (!putRes.ok) { const err = await putRes.json().catch(()=>({})); throw new Error(err.message || putRes.status); }
-        state.unsaved = false;
-        showToast('已成功同步至 GitHub！約 1 分鐘後全站生效');
         renderAll();
-      } catch (e) {
-        showToast('同步失敗：' + e.message);
-      }
-    };
-
-    async function boot() {
-      try {
-        const res = await fetch(`./${SITE_CONFIG.dataPath}?v=${Date.now()}`);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        state.data = await res.json();
-        if (state.githubToken) state.isAdmin = true;
-        renderAll();
-      } catch (e) {
-        $('main-content').innerHTML = `<article class="dossier-sheet"><div class="sheet-inner-frame"><div class="sheet-inner-border"><h2>資料載入失敗</h2><p>無法讀取 <code>${SITE_CONFIG.dataPath}</code>（${esc(e.message)}）。若在本機直接雙擊開啟，請改用本地伺服器或部署至 GitHub Pages。</p></div></div></article>`;
-      }
-    }
-    boot();
-
       };
     };
     $('btn-logout').onclick = () => { localStorage.removeItem('museum_pat'); state.githubToken = ''; state.isAdmin = false; state.editing = false; state.activeEditBlockIdx = null; showToast('已切換回唯讀模式'); renderAll(); };
