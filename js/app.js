@@ -5,7 +5,7 @@ import { SITE_CONFIG } from './config.js';
     const state = {
       data: { site: { title: "博物館檢索系統", subtitle: "THE MUSEUM ARCHIVE", welcomeText: "載入中..." }, sections: [], entries: [] }, githubToken: localStorage.getItem("museum_pat") || "",
       isAdmin: false, unsaved: false, activeSection: 'glossary', sidebarFilter: '', sortMode: 'default',
-      view: 'home', standbyTier: null, standbySection: null,
+      view: 'home', standbyTier: null, standbySection: null, personnelViewMode: 'tui',
       currentEntryId: null, editing: false, activeEditBlockIdx: null,
       unlockedTiers: new Set(['public']), comments: {}
     };
@@ -268,12 +268,16 @@ import { SITE_CONFIG } from './config.js';
         <div class="right-field"><label>檔案照片路徑／網址（自動黑白化）</label><input id="rt-photo" placeholder="例：assets/portraits/wang.jpg" value="${esc(entry.meta?.photo||'')}"></div>
       ` : '';
 
+      const fmtOpts = [['auto','依分類預設'],['paper','實體紙本'],['tui-restricted','電腦終端機（受限）'],['tui-black','電腦終端機（機密）']];
+      const curFmt = entry.meta?.displayFormat || 'auto';
+
       $('right-sidebar').innerHTML = `
         <div class="meta-panel">
           <div class="meta-panel-title">檔案屬性</div>
           <div class="right-field"><label>檔案編號</label><input id="rt-code" value="${esc(entry.docCode)}"></div>
           <div class="right-field"><label>所屬分類</label><select id="rt-sec">${secOpts}</select></div>
           <div class="right-field"><label>等級</label><select id="rt-clr">${clOpts.map(([v,l])=>`<option value="${v}" ${entry.clearance===v?'selected':''}>${l}</option>`).join('')}</select></div>
+          <div class="right-field"><label>顯示格式</label><select id="rt-fmt">${fmtOpts.map(([v,l])=>`<option value="${v}" ${curFmt===v?'selected':''}>${l}</option>`).join('')}</select></div>
           ${extraMeta}
         </div>
         <div class="meta-panel">
@@ -295,6 +299,7 @@ import { SITE_CONFIG } from './config.js';
       bindVal('rt-code', v => entry.docCode = v);
       bindVal('rt-sec', v => { entry.section = v; state.activeSection = v; });
       bindVal('rt-clr', v => entry.clearance = v);
+      bindVal('rt-fmt', v => { entry.meta = entry.meta || {}; if (v === 'auto') delete entry.meta.displayFormat; else entry.meta.displayFormat = v; });
       bindVal('rt-pub', v => { entry.meta = entry.meta || {}; entry.meta.publication = v; });
       bindVal('rt-pubdate', v => { entry.meta = entry.meta || {}; entry.meta.pubDate = v; });
       bindVal('rt-edition', v => { entry.meta = entry.meta || {}; entry.meta.edition = v; });
@@ -545,8 +550,169 @@ import { SITE_CONFIG } from './config.js';
           return `--stack1-rot:${r1}deg;--stack1-tx:${tx1}px;--stack1-ty:${ty1}px;--stack2-rot:${r2}deg;--stack2-tx:${tx2}px;--stack2-ty:${ty2}px;`;
         };
 
-        // Choose physical Resident Evil container by section!
-        if (isPersonnel) {
+        // Determine display carrier: 'paper' | 'tui-restricted' | 'tui-black'
+        const explicitFmt = entry.meta?.displayFormat;
+        let carrier = explicitFmt;
+        if (!carrier || carrier === 'auto') {
+          if (sec?.tier === 'black') carrier = 'tui-black';
+          else if (entry.section === 'classified') carrier = (entry.clearance === 'LV.6' ? 'tui-black' : 'tui-restricted');
+          else if (entry.section === 'membrane') carrier = 'tui-restricted';
+          else if (entry.section === 'characters') carrier = 'tui-restricted';
+          else carrier = 'paper';
+        }
+
+        if (carrier === 'tui-restricted' || carrier === 'tui-black') {
+          const isBlackTui = carrier === 'tui-black';
+          const mountPt = isBlackTui ? '/mnt/sec0' : '/mnt/sec1';
+          const ext = isBlackTui ? 'enc' : 'dat';
+          const backTier = sec?.tier && sec.tier !== 'public' ? sec.tier : (isBlackTui ? 'black' : 'restricted');
+          const ps1 = isBlackTui ? `root@vault:${mountPt}/${entry.section}#` : `session@archive:${mountPt}/${entry.section}$`;
+          const cmdText = isBlackTui
+            ? `gpg -d ${entry.docCode}.${ext} | less -N`
+            : isPersonnel ? `dbquery --personnel --id ${entry.docCode}`
+            : isMembrane ? `fmi-inspect --sample ${entry.docCode}`
+            : `less -N ${entry.docCode}.${ext}`;
+
+          const renderAsciiClearance = (c = 'PUBLIC') => {
+            if (c === 'DRAFT') return `CLEARANCE: <span class="tui-clr-on">[DRAFT]</span>`;
+            const cols = [['PUBLIC','P'],['LV.1','1'],['LV.2','2'],['LV.3','3'],['LV.4','4'],['LV.5','5'],['LV.6','6']];
+            const norm = c === 'RESTRICTED' ? 'LV.3' : c;
+            return 'CLEARANCE: ' + cols.map(([v, l]) => norm === v ? `<span class="tui-clr-on">[${l}]</span>` : `[${l}]`).join(' ');
+          };
+
+          let tuiStructured = '';
+          if (isPersonnel && entry.meta) {
+            const m = entry.meta;
+            tuiStructured = `
+              <div class="tui-ascii-box">
+                <div class="tui-ascii-bar"><strong>[ <span data-live-field="meta.formType">${esc(m.formType || 'PERSONNEL_RECORD')}</span> ]</strong><span>RECORD_ID: ${esc(entry.docCode)}</span></div>
+                <div class="tui-pers-wrap">
+                  <div class="tui-pers-rows">
+                    <div class="tui-kv-line"><span class="tui-kv-k">NAME     :</span><span class="tui-kv-v" data-live-field="title">${esc(entry.title)}</span></div>
+                    <div class="tui-kv-line"><span class="tui-kv-k">ORIGINAL :</span><span class="tui-kv-v" data-live-field="subtitle">${esc(entry.subtitle || '—')}</span></div>
+                    <div class="tui-kv-line"><span class="tui-kv-k">DOB      :</span><span class="tui-kv-v" data-live-field="meta.birthday">${esc(m.birthday || '不詳')}</span></div>
+                    <div class="tui-kv-line"><span class="tui-kv-k">THREAT   :</span><span class="tui-kv-v" data-live-field="meta.tier">${esc(m.tier || '待評定')}</span></div>
+                    <div class="tui-kv-line"><span class="tui-kv-k">UNIT     :</span><span class="tui-kv-v" data-live-field="meta.faction">${formatInline(m.faction || '—')}</span></div>
+                    <div class="tui-kv-line"><span class="tui-kv-k">SKILLS   :</span><span class="tui-kv-v" data-live-field="meta.specialties">${formatInline(m.specialties || '—')}</span></div>
+                  </div>
+                  <div class="tui-pers-photo">
+                    <div class="tui-pers-photo-box">${m.photo
+                      ? `<img src="${esc(m.photo)}" alt="${esc(entry.title)}" onerror="this.outerHTML='<span>[ ERR_LOAD ]</span>'">`
+                      : `<span>[ NO_IMG ]</span><span style="opacity:0.6;margin-top:4px;">BUFFER_EMPTY</span>`}</div>
+                    <span style="font-size:0.58rem;color:var(--ink-muted);">REF:${esc(entry.docCode)}</span>
+                  </div>
+                </div>
+                <div class="tui-pers-extra">
+                  <div class="tui-kv-line"><span class="tui-kv-k">PHYSICAL :</span><span class="tui-kv-v" data-live-field="meta.appearance" data-live-area="1">${formatInline(m.appearance || (live ? '（點擊填寫）' : '—'))}</span></div>
+                  <div class="tui-kv-line"><span class="tui-kv-k">LOG_QUOTE:</span><span class="tui-kv-v" data-live-field="meta.quote" data-live-area="1" style="color:var(--ink-secondary);">${formatInline(m.quote || (live ? '（點擊填寫）' : '—'))}</span></div>
+                </div>
+              </div>`;
+          } else if (isMembrane && entry.meta) {
+            const m = entry.meta;
+            const hasVal = v => v && v !== '—' && v !== '未知' && v !== '（待計算）';
+            tuiStructured = `
+              <div class="tui-diag-wrap">
+                <div class="tui-ascii-bar"><strong>[ FMI_TELEMETRY_DUMP ]</strong><span>SAMPLE_ID: ${esc(entry.docCode)}</span></div>
+                <div class="tui-diag-meta">
+                  <div>FACILITY   : <span data-live-field="meta.testFacility">${esc(m.testFacility || '—')}</span></div>
+                  <div>SENSOR_BUS : <span data-live-field="meta.instrument">${esc(m.instrument || '—')}</span></div>
+                </div>
+                <table class="tui-diag-table">
+                  <thead><tr><th>PARAMETER</th><th>MEASURED_VALUE</th><th>UNIT</th><th style="text-align:right;">STATUS</th></tr></thead>
+                  <tbody>
+                    <tr><td class="tui-diag-key">SUBJECT (主體)</td><td class="tui-diag-val" data-live-field="meta.subject">${formatInline(m.subject)}</td><td class="tui-diag-unit">—</td><td class="tui-diag-flag">[LOCKED]</td></tr>
+                    <tr><td class="tui-diag-key">OBJECT (標的物)</td><td class="tui-diag-val" data-live-field="meta.object">${formatInline(m.object || '—')}</td><td class="tui-diag-unit">—</td><td class="tui-diag-flag">${hasVal(m.object) ? '[PARSED]' : '[N/A]'}</td></tr>
+                    <tr><td class="tui-diag-key">DIM_COUNT (維度數)</td><td class="tui-diag-val" data-live-field="meta.dimC">${esc(m.dimC || '—')}</td><td class="tui-diag-unit">dim</td><td class="tui-diag-flag">${hasVal(m.dimC) ? '[OK]' : '[UNDEF]'}</td></tr>
+                    <tr><td class="tui-diag-key">PEAK_RADIUS (力場峰值半徑)</td><td class="tui-diag-val" data-live-field="meta.peakRadius">${esc(m.peakRadius || '—')}</td><td class="tui-diag-unit">m</td><td class="tui-diag-flag">${hasVal(m.peakRadius) ? '[OK]' : '[UNDEF]'}</td></tr>
+                    <tr><td class="tui-diag-key">EXCITE_RATE (激發速率)</td><td class="tui-diag-val" data-live-field="meta.excitationRate">${esc(m.excitationRate || '—')}</td><td class="tui-diag-unit">m/s</td><td class="tui-diag-flag">${hasVal(m.excitationRate) ? '[OK]' : '[UNDEF]'}</td></tr>
+                    <tr><td class="tui-diag-key">STABLE_MASS (穩定質量)</td><td class="tui-diag-val" data-live-field="meta.stableMass">${esc(m.stableMass || '—')}</td><td class="tui-diag-unit">idx</td><td class="tui-diag-flag">${hasVal(m.stableMass) ? '[STABLE]' : '[UNDEF]'}</td></tr>
+                    <tr><td class="tui-diag-key">COMPOSITION (構成式)</td><td class="tui-diag-val" data-live-field="meta.composition">${esc(m.composition || '—')}</td><td class="tui-diag-unit">sym</td><td class="tui-diag-flag">${hasVal(m.composition) ? '[OK]' : '[UNDEF]'}</td></tr>
+                    <tr class="tui-diag-row-fmi"><td class="tui-diag-key">FMI_INDEX (力場指數)</td><td class="tui-diag-val" data-live-field="meta.fmi">${esc(m.fmi || '—')}</td><td class="tui-diag-unit">FMI</td><td class="tui-diag-flag">${hasVal(m.fmi) ? '[COMPUTED]' : '[PENDING]'}</td></tr>
+                  </tbody>
+                </table>
+                ${m.tacticalNotes || live ? `<div class="tui-diag-log"><div class="tui-diag-log-hd">--- [ TACTICAL_TEST_LOG // 戰術實驗 ] ---</div><div class="tui-diag-log-body" data-live-field="meta.tacticalNotes" data-live-area="1">${formatInline(m.tacticalNotes || '（點擊填寫戰術實驗）')}</div></div>` : ''}
+                ${m.remarks || live ? `<div class="tui-diag-log"><div class="tui-diag-log-hd">--- [ OPERATOR_REMARKS // 備註 ] ---</div><div class="tui-diag-log-body" data-live-field="meta.remarks" data-live-area="1">${formatInline(m.remarks || '（點擊填寫備註）')}</div></div>` : ''}
+              </div>`;
+          }
+
+          // Wrap rendered blocks with less -N line numbers!
+          const numberedBlocks = (entry.blocks || []).length ? `
+            <div class="tui-lines">
+              ${(entry.blocks || []).map((b, idx) => {
+                const isEditingThis = live && state.activeEditBlockIdx === idx;
+                let inner = '';
+                if (isEditingThis) {
+                  if (b.type === 'marginalia') {
+                    inner = `<div style="background:#141a21;padding:10px;border:1px solid var(--accent-academic);">
+                      <div style="display:flex;gap:6px;margin-bottom:6px;">
+                        <input id="blk-author" value="${esc(b.author||'')}" placeholder="署名" style="flex:1;padding:4px 6px;">
+                        <input id="blk-tilt" type="number" step="0.1" value="${b.tilt??''}" placeholder="傾角°" style="width:74px;padding:4px 6px;">
+                        <button id="blk-done" class="btn-primary" style="padding:3px 10px;">完成</button>
+                      </div>
+                      <textarea id="blk-text" class="inline-editor-ta" rows="4">${esc(b.text||'')}</textarea>
+                    </div>`;
+                  } else if (b.type === 'toggle') {
+                    inner = `<div style="background:#141a21;padding:10px;border:1px solid var(--accent-academic);">
+                      <div style="display:flex;gap:6px;margin-bottom:6px;">
+                        <input id="blk-title" value="${esc(b.title||'')}" style="flex:1;padding:4px 6px;">
+                        <button id="blk-done" class="btn-primary" style="padding:3px 10px;">完成</button>
+                      </div>
+                      <textarea id="blk-body" class="inline-editor-ta" rows="5">${esc(b.body||'')}</textarea>
+                    </div>`;
+                  } else {
+                    inner = `<div style="background:#141a21;padding:8px;border:1px solid var(--accent-academic);">
+                      <textarea id="blk-text" class="inline-editor-ta" rows="${Math.max(3, (b.text||(b.items||[]).join('\n')||'').split('\n').length + 1)}">${esc(b.text || (b.items||[]).join('\n') || '')}</textarea>
+                      <div style="text-align:right;margin-top:5px;"><button id="blk-done" class="btn-primary" style="padding:2px 10px;">完成預覽</button></div>
+                    </div>`;
+                  }
+                } else {
+                  if (b.type === 'heading') inner = `<h2>## ${esc(b.text)}</h2>`;
+                  else if (b.type === 'paragraph') inner = `<p>${formatInline(b.text)}</p>`;
+                  else if (b.type === 'quote') inner = `<blockquote>${formatInline(b.text)}${b.attribution?`<div style="margin-top:4px;font-size:0.69rem;color:var(--ink-muted);">-- ${esc(b.attribution)}</div>`:''}</blockquote>`;
+                  else if (b.type === 'marginalia') inner = `<aside class="marginalia-slip"><div style="font-size:0.65rem;color:#dca446;margin-bottom:4px;">/* INJECTED_ANNOTATION${b.author ? ' :: ' + esc(b.author) : ''} */</div><div>${(b.text||'').split(/\n\n+/).map(p=>`<p style="margin:0 0 6px;">${formatInline(p)}</p>`).join('')}</div></aside>`;
+                  else if (b.type === 'callout') inner = `<div class="callout">${b.title?`<div class="callout-title">[ ${esc(b.title)} ]</div>`:''}<div>${formatInline(b.text)}</div></div>`;
+                  else if (b.type === 'toggle') inner = `<details class="archive-toggle"><summary>[+] ${formatInline(b.title)}</summary><div class="toggle-body">${(b.body||'').split(/\n\n+/).map(p=>`<p>${formatInline(p)}</p>`).join('')}</div></details>`;
+                  else if (b.type === 'list') inner = `<${b.ordered?'ol':'ul'}>${(b.items||[]).map(x=>`<li>${formatInline(x)}</li>`).join('')}</${b.ordered?'ol':'ul'}>`;
+                  else if (b.type === 'table') inner = `<div class="sci-table-wrap"><table class="sci-table"><thead><tr>${(b.headers||[]).map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${(b.rows||[]).map(r=>`<tr>${r.map(c=>`<td>${formatInline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+                }
+                const content = live
+                  ? `<div class="live-block-wrap" data-live-blk="${idx}"><div class="live-block-tools">${idx>0?`<button data-blk-up="${idx}">↑</button>`:''}${idx<entry.blocks.length-1?`<button data-blk-dn="${idx}">↓</button>`:''}<button data-blk-ed="${idx}">編</button><button data-blk-del="${idx}">✕</button></div>${inner}</div>`
+                  : inner;
+                return `<div class="tui-line-row"><span class="tui-ln">${String(idx + 1).padStart(3, '0')}</span><div class="tui-lc">${content}</div></div>`;
+              }).join('')}
+            </div>` : '';
+
+          $('main-content').innerHTML = `
+            <article class="tui-doc ${isBlackTui ? 'tui-black' : ''}">
+              <div class="tui-topbar">
+                <span>[0] ${isBlackTui ? 'vault-less (ro,decrypted)' : 'archive-less (ro)'} — ${mountPt}/${esc(entry.section)}/${esc(entry.docCode)}.${ext}</span>
+                <span>tty1 | ${esc(entry.clearance)} | UTF-8</span>
+              </div>
+              <div class="tui-doc-body">
+                ${live ? `<div class="live-edit-hint">直接編輯模式：點擊標題、欄位即可原地修改；雙擊列內容可編輯內文；右側欄可新增板塊。</div>` : ''}
+                <div class="tui-cmd-echo"><span class="tui-ps1">${esc(ps1)}</span> ${esc(cmdText)}</div>
+                <div class="tui-doc-head">
+                  <div class="tui-kv-head">
+                    <div class="tui-kv-line"><span class="tui-kv-k">FILE_ID  :</span><span class="tui-kv-v">${esc(entry.docCode)}</span></div>
+                    <div class="tui-kv-line"><span class="tui-kv-k">TITLE    :</span><span class="tui-kv-v tui-title-val" data-live-field="title">${esc(entry.title)}</span></div>
+                    ${entry.subtitle || live ? `<div class="tui-kv-line"><span class="tui-kv-k">SUBTITLE :</span><span class="tui-kv-v" style="color:var(--ink-muted);" data-live-field="subtitle">${esc(entry.subtitle || '（點擊填寫）')}</span></div>` : ''}
+                  </div>
+                  <div class="tui-clr-ascii">${renderAsciiClearance(entry.clearance)}</div>
+                </div>
+                ${tuiStructured}
+                ${numberedBlocks}
+                ${pagerHtml}
+                <section id="entry-comments" class="comments-section"></section>
+              </div>
+              <div class="tui-keybar">
+                <button class="tui-key-btn" id="tui-back-dir"><b>q</b>返回目錄</button>
+                <button class="tui-key-btn" id="tui-doc-home"><b>Esc</b>返回首頁</button>
+                <span style="margin-left:auto;">:${mountPt}/${esc(entry.section)}/${esc(entry.docCode)}.${ext} (END) <span class="tui-cursor" style="height:10px;width:6px;vertical-align:middle;"></span></span>
+              </div>
+            </article>`;
+          if ($('tui-back-dir')) $('tui-back-dir').onclick = () => { state.view = 'standby'; state.standbyTier = backTier; state.standbySection = entry.section; state.editing = false; renderAll(); };
+          if ($('tui-doc-home')) $('tui-doc-home').onclick = () => { state.view = 'home'; state.editing = false; renderAll(); };
+        } else if (isPersonnel) {
           let h = 5381;
           for (let i = 0; i < entry.id.length; i++) h = ((h << 5) + h) + entry.id.charCodeAt(i);
           const innerTilt = (((Math.abs(h) % 100) / 100 - 0.5) * 0.9).toFixed(2);
